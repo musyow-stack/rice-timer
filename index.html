@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rice Queue Manager v3</title>
+    <style>
+        :root {
+            --white-rice: #ffffff;
+            --brown-rice: #e6ccb2;
+            --karaage-rice: #ffeb3b;
+            --primary: #27ae60;
+            --danger: #e74c3c;
+        }
+        body { font-family: 'Kanit', sans-serif; background: #f0f2f5; padding: 20px; }
+        .container { max-width: 1000px; margin: auto; background: white; padding: 30px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        
+        .header { text-align: center; margin-bottom: 25px; }
+        
+        /* แผงควบคุม */
+        .control-panel { 
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; 
+            background: #f8f9fa; padding: 20px; border-radius: 15px; border: 1px solid #eee;
+        }
+
+        .summary-box {
+            display: flex; gap: 15px; margin-bottom: 15px; justify-content: center;
+        }
+        .summary-item { padding: 5px 15px; border-radius: 10px; font-size: 0.9rem; font-weight: bold; border: 1px solid #ddd; }
+
+        .btn-group { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+        button { cursor: pointer; border: none; border-radius: 8px; padding: 12px 18px; font-weight: 600; transition: 0.2s; }
+        
+        .btn-white { background: #fff; border: 1px solid #ccc; }
+        .btn-karaage { background: #f1c40f; }
+        .btn-brown { background: #e6ccb2; color: #5d4037; }
+        .btn-undo { background: #95a5a6; color: white; }
+        .btn-clear { background: var(--danger); color: white; }
+        .btn-calc { background: var(--primary); color: white; width: 100%; padding: 15px; font-size: 1.2rem; margin-top: 20px; }
+
+        /* ตาราง */
+        .table-wrapper { max-height: 500px; overflow-y: auto; border-radius: 10px; margin-top: 20px; border: 1px solid #eee; }
+        table { width: 100%; border-collapse: collapse; }
+        th { background: #2c3e50; color: white; padding: 15px; position: sticky; top: 0; }
+        td { padding: 12px; text-align: center; border-bottom: 1px solid #eee; }
+        
+        .type-white { background-color: #ffffff; }
+        .type-brown { background-color: #fdf5e6; }
+        .type-karaage { background-color: #fffde7; }
+        .rest-row { background-color: #e2e8f0 !important; font-weight: bold; }
+        
+        .mix-tag { color: var(--primary); font-weight: bold; }
+    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600&display=swap" rel="stylesheet">
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h2>🍚 จัดการคิวหุงข้าว By SuperBUS สุดหล่อ </h2>
+              </div>
+
+    <div class="summary-box">
+        <div class="summary-item" style="background: #fff;">ขาว: <span id="count-white">0</span></div>
+        <div class="summary-item" style="background: #f1c40f;">คาราเกะ: <span id="count-karaage">0</span></div>
+        <div class="summary-item" style="background: #e6ccb2;">Brown: <span id="count-brown">0</span></div>
+        <div class="summary-item" style="background: #2c3e50; color: white;">รวม: <span id="currentCount">0</span>/100</div>
+    </div>
+
+    <div class="control-panel">
+        <div>
+            <label><strong>⌚ เริ่มหุงหม้อแรก:</strong></label><br>
+            <input type="time" id="globalStart" value="06:00" style="width:90%; padding:10px; margin-top:10px; border-radius:8px; border:1px solid #ccc;">
+        </div>
+        <div>
+            <label><strong>➕ เพิ่ม/ลบ รายการ:</strong></label>
+            <div class="btn-group">
+                <button class="btn-white" onclick="addRice('white')">+ ข้าวขาว</button>
+                <button class="btn-karaage" onclick="addRice('karaage')">+ คาราเกะ</button>
+                <button class="btn-brown" onclick="addRice('brown')">+ ข้าว Brown</button>
+                <button class="btn-undo" onclick="undoRice()" title="ลบรายการล่าสุด">↩️ ลบตัวล่าสุด</button>
+                <button class="btn-clear" onclick="clearQueue()">ล้างทั้งหมด</button>
+            </div>
+        </div>
+    </div>
+    
+    <button class="btn-calc" onclick="renderTable()">🔄 คำนวณตารางเวลา</button>
+
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>ลำดับ</th>
+                    <th>ประเภทข้าว</th>
+                    <th>เริ่มหุง</th>
+                    <th>หุงเสร็จ</th>
+                    <th>มิกซ์เสร็จ (+15น.)</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody">
+                <tr><td colspan="5" style="padding:40px; color:#999;">ยังไม่มีข้อมูลในคิว</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    let riceQueue = [];
+
+    function updateSummary() {
+        const counts = { white: 0, karaage: 0, brown: 0 };
+        riceQueue.forEach(type => counts[type]++);
+        
+        document.getElementById('count-white').innerText = counts.white;
+        document.getElementById('count-karaage').innerText = counts.karaage;
+        document.getElementById('count-brown').innerText = counts.brown;
+        document.getElementById('currentCount').innerText = riceQueue.length;
+    }
+
+    function addRice(type) {
+        if (riceQueue.length >= 100) return alert("คิวเต็ม 100 หม้อแล้ว");
+        riceQueue.push(type);
+        updateSummary();
+    }
+
+    function undoRice() {
+        if (riceQueue.length > 0) {
+            riceQueue.pop(); // ลบตัวสุดท้ายออกจาก Array
+            updateSummary();
+        }
+    }
+
+    function clearQueue() {
+        if(confirm("ล้างคิวทั้งหมด?")) {
+            riceQueue = [];
+            updateSummary();
+            document.getElementById('tableBody').innerHTML = '<tr><td colspan="5" style="padding:40px; color:#999;">ล้างข้อมูลแล้ว</td></tr>';
+        }
+    }
+
+    function renderTable() {
+        if (riceQueue.length === 0) return alert("โปรดเพิ่มข้าวก่อน");
+        
+        const tableBody = document.getElementById('tableBody');
+        tableBody.innerHTML = '';
+
+        let [h, m] = document.getElementById('globalStart').value.split(':').map(Number);
+        let currentTime = new Date();
+        currentTime.setHours(h, m, 0);
+
+        riceQueue.forEach((type, index) => {
+            const potNumber = index + 1;
+            const cookDuration = (type === 'brown') ? 90 : 35;
+            
+            let typeLabel = (type === 'white') ? "⬜ ข้าวขาว" : (type === 'karaage') ? "🍗 คาราเกะ" : "🟫 ข้าว Brown";
+            let rowClass = "type-" + type;
+
+            let start = new Date(currentTime);
+            let finish = new Date(start.getTime() + cookDuration * 60000);
+            let mixFinish = new Date(finish.getTime() + 15 * 60000);
+
+            const row = document.createElement('tr');
+            row.className = rowClass;
+            row.innerHTML = `
+                <td>หม้อที่ ${potNumber}</td>
+                <td><strong>${typeLabel}</strong></td>
+                <td>${formatTime(start)}</td>
+                <td>${formatTime(finish)}</td>
+                <td class="mix-tag">${formatTime(mixFinish)}</td>
+            `;
+            tableBody.appendChild(row);
+
+            if (potNumber % 9 === 0 && potNumber < riceQueue.length) {
+                currentTime.setTime(currentTime.getTime() + 15 * 60000);
+                const restRow = document.createElement('tr');
+                restRow.className = 'rest-row';
+                restRow.innerHTML = `<td colspan="5">🛑 พักเครื่อง 15 นาที</td>`;
+                tableBody.appendChild(restRow);
+            }
+
+            let gap = Math.floor(Math.random() * (7 - 5 + 1)) + 5;
+            currentTime.setTime(currentTime.getTime() + gap * 60000);
+        });
+    }
+
+    function formatTime(date) {
+        return date.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', hour12: false }) + " น.";
+    }
+</script>
+
+</body>
+</html>
